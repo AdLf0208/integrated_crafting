@@ -1,6 +1,20 @@
 {
   "template": "minecraft:stone",
   "item": true,
+  "state_properties": {
+    "status": {
+      "type": "enum",
+      "values": [
+        "idle",
+        "queued",
+        "running",
+        "blocked"
+      ]
+    }
+  },
+  "default_state": {
+    "status": "idle"
+  },
   "properties": {
     "explosion_resistance": 3.0,
     "hardness": 3.0,

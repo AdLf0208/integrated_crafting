@@ -1,7 +1,36 @@
 {
-  "variants": {
-    "": {
-      "model": "integratedcrafting:block/part_interface_crafting"
+  "multipart": [
+    {
+      "when": {
+        "status": "idle"
+      },
+      "apply": {
+        "model": "integratedcrafting:block/part_interface_crafting"
+      }
+    },
+    {
+      "when": {
+        "status": "queued"
+      },
+      "apply": {
+        "model": "integratedcrafting:block/part_interface_crafting"
+      }
+    },
+    {
+      "when": {
+        "status": "running"
+      },
+      "apply": {
+        "model": "integratedcrafting:block/part_interface_crafting"
+      }
+    },
+    {
+      "when": {
+        "status": "blocked"
+      },
+      "apply": {
+        "model": "integratedcrafting:block/part_interface_crafting"
+      }
     }
-  }
+  ]
 }

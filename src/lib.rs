@@ -21,9 +21,12 @@ mod support;
 use std::sync::Arc;
 
 use mod_api::{
-    BlockEntityEvent, BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockPart,
-    Compound, Flow, Hooks, Host, LevelSide, RegisterCommandsEvent, Registrar, RegistrationContext,
-    RunModCommandEvent, ServerHost,
+    AnalogOutputEvent, BlockDropsEvent, BlockEntityEvent, BlockEntityPart, BlockEntityTickEvent,
+    BlockEntityTicksEvent, BlockPart, ChoiceArgument, ClientHost, Compound, Flow,
+    HasAnalogOutputEvent, Hooks, Host, HostSide, InteractionResult, LevelHost, LevelSide,
+    LevelTickPostEvent, MenuButtonEvent, RegisterCommandsEvent, Registrar, RegistrationContext,
+    RunModCommandEvent, Screen, ScreenClickEvent, ScreenDrawEvent, ScreenEvent, ServerHost,
+    UseItemOnEvent, UseWithoutItemEvent, WorldLifecycleEvent,
 };
 
 /// The Crafting Interface block (and its item).
@@ -36,11 +39,37 @@ pub(crate) const INTERFACE: &str = "integratedcrafting:part_interface_crafting";
 /// into this type only for states of `integratedcrafting:part_interface_crafting`.
 struct Interface;
 
-/// The interface has no block-level interaction of its own: its ingredient slots are
-/// reached through the declared container (a hopper above it, or
-/// `/integratedcrafting feed`), and the part's screen is out of this slice.
+/// The interface's block-level interaction: a right-click opens its menu (a sneak lets
+/// the held item act instead), the same thirteen slots the container holds.
 #[mod_api::horizon_part]
-impl BlockPart for Interface {}
+impl BlockPart for Interface {
+    fn use_item_on(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut UseItemOnEvent<'_>,
+    ) -> Option<InteractionResult> {
+        support::on_use_item_on(host, event)
+    }
+
+    fn use_without_item(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut UseWithoutItemEvent<'_>,
+    ) -> Option<InteractionResult> {
+        support::on_use_without_item(host, event)
+    }
+
+    /// A comparator beside the interface reads its queue, so the block says it has an
+    /// analogue output.
+    fn has_analog_output(&self, level: &dyn LevelHost, event: &mut HasAnalogOutputEvent) {
+        support::on_has_analog_output(level, event);
+    }
+
+    /// The queue's level, as the level tick's end mirrored it.
+    fn analog_output(&self, level: &dyn LevelHost, event: &mut AnalogOutputEvent) {
+        support::on_analog_output(level, event);
+    }
+}
 
 #[mod_api::horizon_part]
 impl BlockEntityPart for Interface {
@@ -60,6 +89,33 @@ impl BlockEntityPart for Interface {
     fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
         support::on_block_entity_tick(host, event);
     }
+
+    /// The menu's layout: where its thirteen slots and the player inventory draw.
+    fn screen(&self, _host: &dyn Host, event: &mut ScreenEvent<'_>) -> Option<Screen> {
+        support::on_screen(event)
+    }
+
+    /// The three settings buttons drawn over that layout, labelled with the blocking mode,
+    /// the target side and the priority the next request carries.
+    fn screen_draw(&self, _host: &dyn ClientHost, event: &mut ScreenDrawEvent<'_>) {
+        support::on_screen_draw(event);
+    }
+
+    /// A press on a settings button: its menu button id goes to the server.
+    fn screen_click(
+        &self,
+        _host: &dyn ClientHost,
+        event: &mut ScreenClickEvent<'_>,
+    ) -> Option<i32> {
+        support::on_screen_click(event)
+    }
+
+    /// The server applies a menu button: the blocking button flips the blocking mode,
+    /// the target button advances the target side, the priority button advances the
+    /// priority the next request carries.
+    fn menu_button(&self, _host: &mut dyn ServerHost, event: &mut MenuButtonEvent<'_>) {
+        support::on_menu_button(event);
+    }
 }
 
 /// The mod itself holds nothing: the queue lives in the block entity's saved compound,
@@ -78,11 +134,43 @@ impl Hooks for Mod {
     /// (measured 2026-11-19; the SDK's `parts/block_entities.rs:5-33`).
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
         let block = r.block_key(INTERFACE);
+        // `block_drops` has no game host, so the interface's item is resolved here.
+        support::remember_interface_item(r.item_key(INTERFACE));
         r.block_container(&block, support::interface_container());
+        // The interface's drop carries its contents (`block_drops`), so the game must
+        // not also scatter them when the block entity is removed (measured in game:
+        // without this the broken interface dropped its logs beside the carrying item).
+        r.block_container_keeps_contents(&block);
+        r.register_command_argument("mode", ChoiceArgument::new(["on", "off"]));
+        // The target side of the bound container/machine, named as the game names it.
+        r.register_command_argument(
+            "side",
+            ChoiceArgument::new(["down", "up", "north", "south", "west", "east"]),
+        );
         let kind = r.declare_block_entity_type("interface", vec![INTERFACE.to_owned()]);
         if let Err(error) = r.attach_block_entity_part(&kind, "interface", Arc::new(Interface)) {
             support::warn_refused(error);
         }
+    }
+
+    /// After a level tick: the bridge between every interface that ticked and the container
+    /// beside it (the pin has no level in the block entity's own tick).
+    fn level_tick_post(&self, host: HostSide, event: &mut LevelTickPostEvent) {
+        if let HostSide::Server(host) = host {
+            support::on_level_tick_post(host, event.level);
+        }
+    }
+
+    /// A world opened or closed: the mirrored comparator levels belong to it.
+    fn world_lifecycle(&self, _host: &mut dyn ServerHost, _event: &mut WorldLifecycleEvent<'_>) {
+        support::clear_comparator_levels();
+    }
+
+    /// A broken interface's item carries its slots and queue (`minecraft:block_entity_data`),
+    /// so placing it restores them.
+    fn block_drops(&self, level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
+        support::on_block_drops(level, event);
+        Flow::Continue
     }
 
     /// `/integratedcrafting status|request|cancel|feed` (the readout, and the paths a
