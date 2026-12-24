@@ -151,7 +151,7 @@ package itself is built with the launcher's `cargo horizon-mod`:
 rm -f Cargo.lock
 cargo horizon-mod build
 cargo horizon-mod check integratedcrafting.hmod
-cargo horizon-mod fits integratedcrafting.hmod --build 7ec3f5b
+cargo horizon-mod fits integratedcrafting.hmod --build c666da0
 ```
 
 The in-game scenario is `tools/e2e.sh` (phases A–X; `SELFTEST=1` inverts this
