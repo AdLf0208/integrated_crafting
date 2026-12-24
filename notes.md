@@ -4916,3 +4916,161 @@ CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-
 **Gap line:** this section's coverage row "the other four part screens (settings, attuned recipes, attuned offsets, enumerated) | **not ported** - gap 3; the attuned ones need the variable-card layer (`blocked(no-variable-card-layer)`)"; nearest in-game-assertable half: `Screen.own_labels` is stamped at ee172b7 (`screen.rs`) and the title/label are currently drawn by Horizon.
 **Tier fit:** `client` half of the `deep` content mod: `own_labels` + `screen_draw` text, no new pin surface.
 **In-game assertion:** with `--offscreen`, open the interface screen, capture a frame, assert the title pixel row at the panel's top-left (GUI (8,6)..) matches the `own_labels` drawn title colour, and a `SELFTEST=1` leg expects Horizon's label colour and fails naming the observed one.
+
+## Top-up gate slice (2026-12-24/25, pin `ee172b7`) - the interface's own title and Inventory label, 0.2.23 -> 0.2.24 (GH-first)
+
+The interface's screen now draws its own title (`Crafting Interface`) and `Inventory` label in
+`screen_draw` with `Screen.own_labels` true, in the carried jar panel's dark inlay instead of
+Horizon's plain-panel label grey. Upstream's `ContainerScreenPartInterfaceCrafting.extractLabels`
+draws the title itself (`ARGB.opaque(4210752)`, `0x404040`, shrunk beside its settings button);
+Horizon's own `draw_native_screen` (`native_hooks/shared.rs:4224-4234`) draws the same grey at
+`(ox+8, oy+6)` and `(ox+8, oy+inventory_y-11)` unless `own_labels` is true. The port's own label
+uses the carried panel's dark inlay (`PANEL_INLAY`, `85,85,85`) so the labels belong to the carried
+palette and the in-game assertion can distinguish them from Horizon's `64,64,64`.
+
+**Pin:** Horizon `ee172b7b26ebc080a62d0914363e5e3c4de68c84` + horizon-mixins
+`4b21053b491513f3991272cca1898e39889de06c`, launcher 0.2.123, `package_format` 6, `content_api` 0.2,
+game 26.4.1. **Class + tier:** `content` / `deep` (ledger). **Approach:** the `client` half of
+`machines` (screen draw + own labels on the existing native part), not a renderer.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+### Gate (first, before any edit)
+
+- **Scoped goal source**, the previous `## Next slice` verbatim: family "the interface's own title
+  and 'Inventory' label in `screen_draw` (`Screen.own_labels` true), so the title/label draw in
+  the panel's own font/colour where the carried texture expects them, and the screen's slot
+  frames/title stay consistent with the carried panel"; gap line "this section's coverage row 'the
+  other four part screens ... not ported - gap 3'; nearest in-game-assertable half: `Screen.own_labels`
+  is stamped at ee172b7 (`screen.rs`) and the title/label are currently drawn by Horizon".
+- **Licence:** `licence-gate.py integratedcrafting` -> `integratedcrafting: MIT  status=ported ->
+  dispatchable`, `LICENCE_GATE_EXIT:0` (MIT rank 0).
+- **Dispatch:** `dispatch-gate.py integratedcrafting` -> `integratedcrafting: licence -> MIT: ok`,
+  `integratedcrafting: registry -> OURS on main (status=ported): publish an Update, never an Add`,
+  `DISPATCH_GATE_EXIT:0` (Update route). `precheck-mod.py integratedcrafting` exits 3 with the
+  expected continuation verdict (`already ported`, MIT rank 0).
+- **Brief gate:** `check-skills.py --brief var/migration/brief-next-hy4-integratedcrafting.md`
+  -> `SKILLS GATE: PASS`, `BRIEF_CHECK_EXIT:0`.
+- **Manifest/package before:** `version = "0.2.23"`, pin `ee172b7...`, mixins `4b21053b...`;
+  delivered `integratedcrafting.hmod` **101,462 B**, SHA-256
+  `76d2fe0dcc8f63716090cb39afc1fd5aff3cb4f48d06dbc34001f1f3d3e4d1b0`. Already at the pin: no
+  recut; the version moved to 0.2.24 only because the product landed.
+- **Merge state (re-checked at action time, `gh`):** registry `main` entry head **0.2.23**
+  (`76d2fe0d...`), `kind = "native-mod"`, `owners = ["AdLf0208"]`; `gh pr list -R
+  horizon-rust/horizon-mods --search integratedcrafting --state all` -> PR #3938 (`Update
+  integratedcrafting 0.2.23`) **MERGED** 2026-12-24T20:02:37Z, no open PR. **0.2.24 verified
+  unused** against main (0 records). No PR opened or touched by this job.
+- **Author repo:** `AdLf0208/integrated_crafting` (public, default `main`), branch
+  `test/github-actions-integratedcrafting` at `c30d5eb` (the 0.2.23 green run 51615433246).
+- **Resume-check:** no dead session's work to adopt; the delivered package matched the tree and
+  the branch's last run was the 0.2.23 green. No local build/test/e2e ran (hosted only).
+
+### Pin surface, per part
+
+| Part | Pin surface | Verdict |
+|---|---|---|
+| suppressing Horizon's labels | `Screen.own_labels: bool` (`horizon-mod-vocab/src/client/screen.rs:71`, doc: "The mod draws the title and the 'Inventory' label itself (`screen_draw`); Horizon leaves them out"); `draw_native_screen` (`horizon-client/src/game/native_hooks/shared.rs:4224-4234`) | stamped, carried |
+| drawing the labels | `BlockEntityPart::screen_draw`, `DrawContext::text` (`horizon-mod-vocab/src/host/draw.rs:115`) | stamped already (0.2.6), carried |
+| the inventory label position | `Screen.inventory_y - 11.0` (`:4232`) and `Screen.inventory_x` (`:4233`), the same positions Horizon would use | stamped, carried |
+
+### Upstream source read (analysis aid, clean-room rewrite)
+
+Repository `ports/_shared/upstream/integratedcrafting`, commit
+`050e0f2dcdf6cb59ac24d333a5d44ea244f40d76` (read in place). File read:
+`client/gui/ContainerScreenPartInterfaceCrafting.java`
+(`extractLabels` draws the title itself with `ARGB.opaque(4210752)` = `0x404040`, shrunk to
+leave room for the settings button at `leftPos + 155`). Behaviours followed: the mod owns its
+title drawing; deviations recorded: the port's single `Crafting Interface` title is not shrunk
+by a scale factor, and its label colour is the carried panel's dark inlay `85,85,85` rather than
+upstream's `0x404040`, so the rendered labels belong to the carried panel and differ from
+Horizon's plain `64,64,64`.
+
+### The landed subset
+
+- **The engine (`src/runtime.rs`).** `LABEL_COLOUR = PANEL_INLAY` (`0xFF55_5555`),
+  `HORIZON_LABEL_COLOUR = 0xFF40_4040` (the counterfactual), `TITLE_POSITION = [8.0, 6.0]`,
+  `Label { text, at, argb }` and `screen_labels() -> [Label; 2]` (`Crafting Interface` at
+  `[8,6]` and `Inventory` at `[inventory_x, inventory_y - 11.0]` = `[8,73]`). +2 runtime tests
+  (`the_own_labels_are_drawn_in_the_carried_panels_own_colour`,
+  `the_own_labels_name_the_title_and_the_inventory_at_the_panels_positions`).
+- **The glue (`src/support.rs`).** `on_screen` sets `own_labels: true`; `on_screen_draw` iterates
+  `screen_labels()` after the panel, slot frames and buttons and draws each label at `event.origin`.
+- **The e2e (`tools/e2e.sh`).** `panel_pixels` helper (exact RGB counts in a GUI-pixel rectangle),
+  phase AO at X5: with `--offscreen` and the interface screen open, capture
+  `interface-own-labels.png`, count `85,85,85` vs `64,64,64` in the title row `(8,6)..` and the
+  Inventory row `(8,73)..`, assert own > 0 and Horizon == 0 in both; `SELFTEST=1` inverts AO
+  (expects Horizon's `64,64,64` and fails naming the observed counts), phase AN's inversion moved
+  to `SELFTEST=guitexture`.
+- **README.md** refreshed for the own labels, `ee172b7` fits and phases A-AO (packed into the
+  archive; updated before the final run so `verify-sdk-package` matches the tree).
+- **Upstream defects:** none found in the mod's own data or code for this family; no product
+  defect fix was needed.
+
+### TDD red -> green (hosted, Tier G primary)
+
+- **Unit RED:** run **51672060106** failed `fmt` on one test hunk (`fmt.log EXIT:1`, the unit job
+  skipped); after the hand formatting fix, run **51672664192** (`ROUTE_DECISION backend=github
+  kind=full`, head `3c4900e`, conclusion failure): `fmt.log EXIT:0`, `unit.log` **`EXIT:101`**
+  with **10 errors** naming exactly the missing surface (`E0425` for `LABEL_COLOUR` x3,
+  `HORIZON_LABEL_COLOUR` x3, `TITLE_POSITION` x2, `screen_labels` x2); the e2e job was skipped by
+  the `needs: ladder` gate. Baseline before the slice: **135 passed, 0 failed** (0.2.23's final).
+- **In-game RED (same harness against the delivered 0.2.23 `src/runtime.rs`):** run
+  **51673670804** (head `a4b33f4`, conclusion failure): ladder **success** (135 passed,
+  fmt/clippy `EXIT:0`), e2e **FAIL at phase AO** + `EXIT:1`:
+  `AO title row (8,6)..: own=0 horizon=1701; Inventory row (8,73)..: own=0 horizon=936` ->
+  `FAIL: AO the title row has no own-label colour 85,85,85: own=0 horizon=1701`. The new
+  assertion is fail-capable against the previous package.
+- **GREEN (final bytes):** run **51676781390** (`ROUTE_DECISION backend=github kind=full
+  runner_label=ubuntu-24.04`, head `237e444`, conclusion **success**): `unit.log` `test result:
+  ok. 137 passed; 0 failed` (135 + 2 runtime), `fmt.log EXIT:0`, `clippy.log EXIT:0` (0 warnings),
+  `native-build.log EXIT:0`. Default e2e **`PASS` + `EXIT:0`**:
+  `AN panel border pixel at (2,2): observed 255,255,255, carried texture 255,255,255, vanilla 198,198,198`,
+  `AO title row (8,6)..: own=1701 horizon=0; Inventory row (8,73)..: own=936 horizon=0`,
+  `AO the title and Inventory label are drawn by screen_draw in the panel's colour 85,85,85`.
+  Inverted `SELFTEST=1`: `FAIL: AO selftest: expected Horizon's label colour 64,64,64 and no
+  85,85,85 in the title row, observed own=1701 horizon=0 (selftest, must fail)` + `EXIT:1`.
+- **Route:** every dispatched run was GitHub-hosted (`ROUTE_DECISION backend=github kind=full`);
+  no other backend tried. One `gh run watch` hit a transient TCP reset while the run stayed
+  in progress; `gh-slice.sh await` blocked on the local watch status until completion.
+- Logs mirrored under `ports/_shared/evidence/github-actions-probes/integratedcrafting/run-<id>/`
+  and filed in `ports/_shared/evidence/integratedcrafting/repin-ee172b7/`.
+
+### Package (duty x2, hosted, bumped)
+
+The hosted ladder built the package twice from the final tree: `package-manifest.txt`
+`PACKAGE_SHA256 = BUILD1_SHA256 = BUILD2_SHA256 =
+4a0a8a945b90e2a9107fbe8b2cff738fc79ec3d047e25fcd625f590b9632ab9f`, `BUILD_CMP=identical`,
+`CHECK_EXIT=0`, `FITS_EXIT=0`, `SDK_PIN=ee172b7...`; `gh-slice.sh mirror` deployed it to
+`ports/integratedcrafting/integratedcrafting.hmod`: **0.2.24, 102,321 B, SHA-256
+`4a0a8a945b90e2a9107fbe8b2cff738fc79ec3d047e25fcd625f590b9632ab9f`**, version-inside
+`0.2.24`, `[native] horizon = ee172b7...`, mixins `4b21053b...`. `verify-sdk-package.py
+integratedcrafting` -> **1/1** (every packed file the tree's bytes).
+
+### Coverage (family -> state), updated
+
+| Family (jar) | State |
+|---|---|
+| the interface's own title and "Inventory" label (`Screen.own_labels` true, drawn in the panel's dark inlay `85,85,85`) | **tested** - e2e AO (title row own=1701 horizon=0, Inventory row own=936 horizon=0; the 0.2.23 package read own=0 / horizon=1701 and own=0 / horizon=936; inverted leg expects Horizon's grey and fails naming the observed counts) + 2 runtime tests |
+| the settings button labels on the same panel | **kept** - the three button labels still draw in `0xFF40_4040`, outside the title/Inventory rows; visible in every read-open frame |
+| the other four part screens (settings, attuned recipes, attuned offsets, enumerated) | **not ported** - gap 3; the attuned ones need the variable-card layer (`blocked(no-variable-card-layer)`) |
+| everything else | unchanged from the coverage tables above |
+
+### Changelog for 0.2.24
+
+> **Update `integratedcrafting` 0.2.24** (supersedes 0.2.23; pin `ee172b7` / game 26.4.1).
+>
+> - **The interface draws its own title and "Inventory" label.** With `Screen.own_labels` true,
+>   `screen_draw` writes `Crafting Interface` at GUI (8,6) and `Inventory` at (8,73) in the
+>   carried jar panel's dark inlay `85,85,85` instead of Horizon's plain `64,64,64`, so the
+>   labels belong to the carried panel.
+> - **Proven in game:** under `--offscreen` the title row read 1701 pixels of the panel's own
+>   colour and zero of Horizon's, and the Inventory row read 936 and zero, where the previous
+>   package read 0 and 1701 / 0 and 936. The inverted run expects Horizon's grey and fails
+>   naming the observed 1701 / 0.
+
+## Next slice
+
+**Family:** clear the carried texture's baked-in 9-wide slot grid behind the port's own 13-slot menu and inventory layout, so only this interface's crafting grid, 2×2 results, player inventory and three settings buttons draw on the panel.
+**Gap line:** the visual mismatch visible in `interface-own-labels.png` (run 51676781390): the carried 176×141 jar texture bakes a 9-column slot grid from y=21 to y=135, while `runtime::interface_screen()` places the 3×3 ingredient grid at (30,17), the 2×2 results at (124,17) and the player inventory at (8,84), so two different grids overlap and the "Inventory" label at (8,73) sits on the texture's baked slot row.
+**Tier fit:** `client` half of `deep`/`machines`: a pure runtime fill list that repaints the texture's baked slot area in `PANEL_BODY` before `screen_draw` paints the port's slot frames and buttons; no new pin surface.
+**In-game assertion:** with `--offscreen`, open the interface screen, capture a frame, assert the panel pixel at GUI (8,25) (a baked texture slot cell outside the port's own grid) is `198,198,198` body grey and that the Inventory label row (8,73).. contains zero `139,139,139` texture-slot pixels; a `SELFTEST=1` leg expects the baked slot interior `139,139,139` and fails naming `198,198,198`.

@@ -1,6 +1,6 @@
 id = "integratedcrafting"
 name = "Integrated Crafting"
-version = "0.2.23"
+version = "0.2.24"
 description = """A port of Integrated Crafting for Horizon: a Crafting Interface block that accepts crafting jobs,
 resolves each against the game's own crafting recipes, keeps the recipe for the job's life, holds the
 ingredients in its own slots, and crafts one recipe at a time (or several jobs together when the

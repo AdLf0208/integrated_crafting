@@ -1,11 +1,11 @@
-# Package receipt — integratedcrafting 0.2.23
+# Package receipt — integratedcrafting 0.2.24
 
 | field | value |
 |---|---|
-| version | `0.2.23` |
+| version | `0.2.24` |
 | file | `integratedcrafting.hmod` |
-| bytes | 101,462 |
-| sha256 | `76d2fe0dcc8f63716090cb39afc1fd5aff3cb4f48d06dbc34001f1f3d3e4d1b0` |
+| bytes | 102,321 |
+| sha256 | `4a0a8a945b90e2a9107fbe8b2cff738fc79ec3d047e25fcd625f590b9632ab9f` |
 | source | this tag — the tree here is the source that produced the archive |
 | game | 26.3 |
 | horizon | `ee172b7b26ebc080a62d0914363e5e3c4de68c84` |
