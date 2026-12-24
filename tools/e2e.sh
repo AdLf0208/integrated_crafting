@@ -179,10 +179,16 @@
 #     the interface's screen with --offscreen, the frame's panel-border pixel at
 #     GUI (2,2) is the carried jar texture's white bevel (255,255,255), where the
 #     vanilla panel is its body grey (198,198,198).
+#  AO the interface's own title and "Inventory" label are drawn by screen_draw
+#     (own_labels true) in the carried panel's dark inlay (85,85,85): the title row
+#     at GUI (8,6).. and the inventory label row at (8,73).. contain that colour
+#     and no Horizon label grey (64,64,64).
 #
-# SELFTEST=1 (the inverted leg the hosted workflow runs) expects phase AN's panel
-# border to be the vanilla panel colour (198,198,198) and fails naming the
-# carried texture colour it read;
+# SELFTEST=1 (the inverted leg the hosted workflow runs) expects phase AO's title
+# row to be Horizon's label grey (64,64,64) and fails naming the panel's own
+# colour (85,85,85) it read;
+# SELFTEST=guitexture keeps phase AN's inversion (it expects the vanilla panel
+# colour 198,198,198 at the border and fails naming the carried texture's bevel);
 # SELFTEST=facingplacement keeps phase AM's inversion (it expects the WEST chest
 # to have supplied the first job and fails naming the EAST chest it read);
 # SELFTEST=facing keeps phase AL's inversion (it expects the EAST chest to have
@@ -384,9 +390,9 @@ EXPECT_PLANKS=${EXPECT_PLANKS:-8}
 # Phase L's expected container slots in the interface's menu: its whole container.
 EXPECT_MENU_SLOTS=${EXPECT_MENU_SLOTS:-13}
 # The selftests ask for values the fixed engine cannot report, so the phase must fail.
-# SELFTEST=1 is the hosted workflow's inverted leg: this slice's family (phase AN's
-# panel border; it expects the vanilla panel colour 198,198,198 and names the
-# carried texture colour it read).
+# SELFTEST=1 is the hosted workflow's inverted leg: this slice's family (phase AO's
+# own title and "Inventory" label; it expects Horizon's label grey 64,64,64 and
+# names the carried panel's own colour 85,85,85 it read).
 # SELFTEST=facingplacement keeps phase AM's inversion (it expects the WEST chest to
 # have supplied the first job and names the EAST chest it read).
 # SELFTEST=facing keeps phase AL's inversion (it expects the EAST chest to have
@@ -1169,6 +1175,40 @@ block = [im.getpixel((x, y))
          for y in range(py, min(py + scale, h))]
 colour = Counter(block).most_common(1)[0][0]
 print("%d,%d,%d" % colour)
+PY
+}
+
+# Count pixels of two exact RGB colours in a GUI-pixel rectangle of a screenshot,
+# printed as "OWN,HORIZON": the same panel origin and GUI scale as `panel_pixel`.
+# Used for the title row (8,6).. and the Inventory label row (8,73).., where the
+# carried panel is plain body grey so the two label colours cannot be confused.
+panel_pixels() { # panel_pixels PNG GX GY GW GH OWN_RGB HORIZON_RGB
+    local png=$1 requested
+    requested=$(ctl options-get guiScale 2>/dev/null | jq -r '.options.guiScale.value // 0' 2>/dev/null | head -1)
+    python3 - "$png" "${requested:-0}" "$2" "$3" "$4" "$5" "$6" "$7" <<'PY'
+import sys
+from collections import Counter
+from PIL import Image
+png, requested = sys.argv[1], int(float(sys.argv[2] or 0))
+gx, gy, gw, gh = map(float, sys.argv[3:7])
+own = tuple(map(int, sys.argv[7].split(",")))
+horizon = tuple(map(int, sys.argv[8].split(",")))
+im = Image.open(png).convert("RGB")
+w, h = im.size
+scale = 1
+while scale != requested and w // (scale + 1) >= 320 and h // (scale + 1) >= 240:
+    scale += 1
+gw_px, gh_px = -(-w // scale), -(-h // scale)
+ox, oy = (gw_px - 176) // 2, (gh_px - 226) // 2
+counts = Counter()
+for y in range(int((oy + gy) * scale), min(int((oy + gy + gh) * scale), h)):
+    for x in range(int((ox + gx) * scale), min(int((ox + gx + gw) * scale), w)):
+        px = im.getpixel((x, y))
+        if px == own:
+            counts["own"] += 1
+        elif px == horizon:
+            counts["horizon"] += 1
+print("%d,%d" % (counts["own"], counts["horizon"]))
 PY
 }
 
@@ -4223,9 +4263,10 @@ PY
 )
     observed=$(panel_pixel "$shot" 2 2)
     echo "  AN panel border pixel at (2,2): observed $observed, carried texture $border, vanilla 198,198,198" >&2
-    if [ "$SELFTEST" = 1 ]; then
-        # This slice's inversion: expects the vanilla panel's body grey, so a
-        # correctly drawn carried texture fails and names the colour observed.
+    if [ "$SELFTEST" = guitexture ]; then
+        # Phase AN's inversion, kept under its name now that SELFTEST=1 is phase AO's:
+        # expects the vanilla panel's body grey, so a correctly drawn carried texture
+        # fails and names the colour observed.
         if [ "$observed" = "198,198,198" ]; then
             echo "  AN selftest: the panel border is the vanilla colour" >&2
         else
@@ -4238,8 +4279,49 @@ PY
     echo "  AN the panel border at (2,2) is the carried texture's colour $observed (not vanilla 198,198,198)" >&2
     ctl close >/dev/null
     ctl wait 6 >/dev/null
+
+    echo "== AO: the interface's own title and Inventory label are drawn in screen_draw =="
+    # The carried panel's dark inlay (85,85,85), not Horizon's plain label grey
+    # (64,64,64): own_labels true makes the mod draw both lines where the panel
+    # expects them, the title at (8,6).. and Inventory at (8,73)...
+    open_interface_screen "$X5"
+    shot="$SCRATCH/interface-own-labels.png"
+    if [ -n "${SHOT_DIR:-}" ]; then
+        mkdir -p "$SHOT_DIR"
+        shot="$SHOT_DIR/interface-own-labels.png"
+    fi
+    ctl screenshot "$shot" >/dev/null || fail "AO ctl screenshot failed"
+    title_counts=$(panel_pixels "$shot" 8 6 90 10 "85,85,85" "64,64,64")
+    inventory_counts=$(panel_pixels "$shot" 8 73 80 10 "85,85,85" "64,64,64")
+    title_own=${title_counts%,*}
+    title_horizon=${title_counts#*,}
+    inventory_own=${inventory_counts%,*}
+    inventory_horizon=${inventory_counts#*,}
+    echo "  AO title row (8,6)..: own=$title_own horizon=$title_horizon; Inventory row (8,73)..: own=$inventory_own horizon=$inventory_horizon" >&2
+    if [ "$SELFTEST" = 1 ]; then
+        # This slice's inversion: expects Horizon's label grey in the title row and
+        # none of the carried panel's own colour, so our drawn title fails and names
+        # the colours observed.
+        if [ "$title_horizon" -gt 0 ] && [ "$title_own" -eq 0 ]; then
+            echo "  AO selftest: the title row is Horizon's label colour" >&2
+        else
+            fail "AO selftest: expected Horizon's label colour 64,64,64 and no 85,85,85 in the title row, observed own=$title_own horizon=$title_horizon (selftest, must fail)"
+        fi
+    else
+        [ "$title_own" -gt 0 ] \
+            || fail "AO the title row has no own-label colour 85,85,85: own=$title_own horizon=$title_horizon"
+        [ "$title_horizon" -eq 0 ] \
+            || fail "AO the title row still has Horizon's label colour 64,64,64: own=$title_own horizon=$title_horizon"
+        [ "$inventory_own" -gt 0 ] \
+            || fail "AO the Inventory row has no own-label colour 85,85,85: own=$inventory_own horizon=$inventory_horizon"
+        [ "$inventory_horizon" -eq 0 ] \
+            || fail "AO the Inventory row still has Horizon's label colour 64,64,64: own=$inventory_own horizon=$inventory_horizon"
+    fi
+    echo "  AO the title and Inventory label are drawn by screen_draw in the panel's colour 85,85,85" >&2
+    ctl close >/dev/null
+    ctl wait 6 >/dev/null
 }
 
 launch
 run
-echo "PASS: a Crafting Interface accepted 'eight oak planks' from two logs the player fed it, crafted the planks in two crafts and moved them to the chest below; a feed of items the player does not hold was refused and created nothing; a request with no planks for sticks was refused with its deficit; a cancelled job left its logs; an item with no recipe was refused by name; one log was turned into planks and then four sticks by a job whose plan names both steps, leaving two planks and reaching the chest; the interface's loot table rolled its own item and an unknown table rolled nothing; a cake's three milk buckets left three buckets in the interface's slots while the cake reached the chest; a chest beside the interface supplied the logs for a request and took back exactly eight planks while the interface's slots ended empty (phase K expected $EXPECT_PLANKS); the interface's menu opened with its 13 slots and a click through it moved a stack into its saved slots and back (phase L expected $EXPECT_MENU_SLOTS); the menu's four result slots refused a carried stack, filled and empty, and a click on one moved the crafted planks into the inventory (phase L2, the take-only half); a second job waited while the blocking mode was on, both ran once the settings button and the command turned it off and on, and both jobs' products reached the chest; a furnace beside the interface smelted a charged raw iron and the interface took the ingot, then the interface fed its own raw iron into the furnace and took that ingot too; a blast furnace beside a second interface ran its own blasting recipe - the readout named its 100-tick cook, never the furnace's 200 - and its raw iron was consumed while exactly one ingot reached the chest (phase O expected the blast furnace's own recipe); a stonecutter beside a third interface ran a stonecutting recipe for stone bricks - the readout named it, one of the two stone was consumed and exactly one brick reached the chest (phase P expected the stonecutter's own recipe); a smithing table beside a fourth interface upgraded a diamond sword with a netherite ingot and an upgrade template - the readout named the smithing recipe, all three ingredients were consumed and exactly one netherite sword reached the chest (phase Q expected the smithing table's own recipe); the carried recipe and the parent's items were ${PARENT_LINE:-not present in this single-package leg} (phase A craft count ${EXPECT_CRAFT}); a request carrying priority 5 took the slot from the older job while blocking was on - the readout named the priority job running and the first queued - and both jobs' products reached the chest (phase R expected the priority job first); one of two queued jobs was cancelled by id - the readout named only the other, and the request refused while both reserved their logs was accepted on the freed one (phase S expected job 1 gone); with no target saved a furnace beside the interface was still found by adjacency, and after the target named the west side the same furnace was hidden from a cooking request while the west chest supplied a planks job and ended with exactly eight planks, the furnace untouched (phase T expected the chest to be the source); a comparator beside the interface read a non-zero level from its queue while a job ran and 0 after it finished (phase U expected the finished level while it ran); the interface's block state read status=running while a job crafted and status=idle once it finished (phase V expected idle while it ran); a loaded interface broken in survival dropped its own item carrying minecraft:block_entity_data with the two logs it held, and placing that item back restored the two logs in its slots (phase W expected the slots to restore); the settings screen's priority button set the next request's priority to 2 - its job line named priority 2 - and the request after it carried none (phase X expected the pending priority); a blocked job was refilled from the chest beside the interface - the log taken out mid-run left a deficit the readout named, one log put in the chest was pulled in, and the job finished with exactly eight planks in that chest (phase Y expected the blocked shape); with every result slot full of another item the next craft blocked with output full and kept its ingredients, the block state read blocked while it was refused and idle once it finished, and draining one result slot finished the whole request into it - the interface ended with exactly eight planks (phase Z expected the blocked shape after the drain); a smoker beside a fifth interface ran its own smoking recipe - the readout named minecraft:cooked_beef_from_smoking and its 100-tick cook, never the furnace's 200 - the beef was consumed and exactly one cooked beef reached the chest (phase O2 expected the smoker's own recipe); a honey-block job whose one honey-bottle stack paid four cells without leaving its own cell was refused whole with ingredient slots full - the slots kept the honey bottles - and draining one slot finished it with one honey block, four glass bottles and twelve honey bottles left (phase Z2 expected the refusal); eight 64-plank jobs filled the queue and the comparator beside the interface read the ceiling 15, dropping to 14 when one job was cancelled; the freed slot let the same request in, the next request was refused by name as the queue is full, and the readout named eight jobs (phase Q2 expected the cap); two accepted jobs kept their ids and progress through a chunk unload and reload - the readout named both afterwards and the block state read running - and both products reached the chest (phase AA expected the running queue); the same two jobs also kept their ids and progress through a world save and relaunch - after quitting and launching the same world again the readout named both, the block state read running and both products reached the chest (phase AB expected the running queue after the relaunch); a furnace job saved mid-cook resumed at its saved cook count after a world save and relaunch - the readout named the same job and the cook count never dropped to a restart, the block state read running and the ingot reached the chest (phase AC expected the resumed cook); a furnace job held in its Feed phase (the furnace's input full of another item) and one held in its Take phase (the result row full) were saved and relaunched, the readout named the same phase afterwards and each leg's ingot then reached the chest - the Take leg's inversion expects a restart at feed and fails naming the phase it read (phase AD expected the saved phases); a furnace job whose held raw iron was taken out of the interface blocked and named the missing raw iron, and one raw iron fed back after the furnace input was cleared resumed it - the readout went idle and exactly one ingot reached the chest (phase AE expected the blocked shape); the blocked machine step was refilled from the chest west of the interface - its raw iron was pulled in by the bridge with no feed - and the job finished with exactly one ingot in the chest below (phase AF expected the pull); the blocked machine step's pull was refused while every ingredient slot was full - the chest west kept its raw iron and the job stayed blocked - and draining one slot let the bridge pull it in and the job finish with exactly one ingot in the chest below (phase AG expected the refusal); the blocked job's pull was capped by what the chest held - two of its nine missing ingots were pulled in and the job stayed blocked - and seven more completed it, the crafted block reaching the bound chest (phase AH expected the partial pull); a finished job's sixteen planks stayed in the interface's result slot while the bound chest was full of another item, and moved into the chest when one chest slot was drained (phase AI expected the capped push); a finished eight-plank job moved exactly four planks into a nearly full chest slot and kept four in the interface, which moved in when that slot was drained (phase AJ expected the partial push); the priority command set the next request's priority to 4 - its job line named it - and the request after it carried none (phase AK expected the command's pending priority); an interface facing west used the chest on its faced side - the west chest supplied the logs and took the eight planks while the east chest stayed empty - and an east-facing interface used its east chest instead of the west one, a saved target still outranking the facing (phase AL expected the faced side); an interface placed by the player looking east read facing=east and used the east chest for its job while the west chest stayed empty (phase AM expected the placed facing); the interface's screen panel was drawn from its carried GUI texture - the panel-border pixel at (2,2) read the carried texture's white bevel, not the vanilla panel's body grey (phase AN expected the carried texture's border colour)"
+echo "PASS: a Crafting Interface accepted 'eight oak planks' from two logs the player fed it, crafted the planks in two crafts and moved them to the chest below; a feed of items the player does not hold was refused and created nothing; a request with no planks for sticks was refused with its deficit; a cancelled job left its logs; an item with no recipe was refused by name; one log was turned into planks and then four sticks by a job whose plan names both steps, leaving two planks and reaching the chest; the interface's loot table rolled its own item and an unknown table rolled nothing; a cake's three milk buckets left three buckets in the interface's slots while the cake reached the chest; a chest beside the interface supplied the logs for a request and took back exactly eight planks while the interface's slots ended empty (phase K expected $EXPECT_PLANKS); the interface's menu opened with its 13 slots and a click through it moved a stack into its saved slots and back (phase L expected $EXPECT_MENU_SLOTS); the menu's four result slots refused a carried stack, filled and empty, and a click on one moved the crafted planks into the inventory (phase L2, the take-only half); a second job waited while the blocking mode was on, both ran once the settings button and the command turned it off and on, and both jobs' products reached the chest; a furnace beside the interface smelted a charged raw iron and the interface took the ingot, then the interface fed its own raw iron into the furnace and took that ingot too; a blast furnace beside a second interface ran its own blasting recipe - the readout named its 100-tick cook, never the furnace's 200 - and its raw iron was consumed while exactly one ingot reached the chest (phase O expected the blast furnace's own recipe); a stonecutter beside a third interface ran a stonecutting recipe for stone bricks - the readout named it, one of the two stone was consumed and exactly one brick reached the chest (phase P expected the stonecutter's own recipe); a smithing table beside a fourth interface upgraded a diamond sword with a netherite ingot and an upgrade template - the readout named the smithing recipe, all three ingredients were consumed and exactly one netherite sword reached the chest (phase Q expected the smithing table's own recipe); the carried recipe and the parent's items were ${PARENT_LINE:-not present in this single-package leg} (phase A craft count ${EXPECT_CRAFT}); a request carrying priority 5 took the slot from the older job while blocking was on - the readout named the priority job running and the first queued - and both jobs' products reached the chest (phase R expected the priority job first); one of two queued jobs was cancelled by id - the readout named only the other, and the request refused while both reserved their logs was accepted on the freed one (phase S expected job 1 gone); with no target saved a furnace beside the interface was still found by adjacency, and after the target named the west side the same furnace was hidden from a cooking request while the west chest supplied a planks job and ended with exactly eight planks, the furnace untouched (phase T expected the chest to be the source); a comparator beside the interface read a non-zero level from its queue while a job ran and 0 after it finished (phase U expected the finished level while it ran); the interface's block state read status=running while a job crafted and status=idle once it finished (phase V expected idle while it ran); a loaded interface broken in survival dropped its own item carrying minecraft:block_entity_data with the two logs it held, and placing that item back restored the two logs in its slots (phase W expected the slots to restore); the settings screen's priority button set the next request's priority to 2 - its job line named priority 2 - and the request after it carried none (phase X expected the pending priority); a blocked job was refilled from the chest beside the interface - the log taken out mid-run left a deficit the readout named, one log put in the chest was pulled in, and the job finished with exactly eight planks in that chest (phase Y expected the blocked shape); with every result slot full of another item the next craft blocked with output full and kept its ingredients, the block state read blocked while it was refused and idle once it finished, and draining one result slot finished the whole request into it - the interface ended with exactly eight planks (phase Z expected the blocked shape after the drain); a smoker beside a fifth interface ran its own smoking recipe - the readout named minecraft:cooked_beef_from_smoking and its 100-tick cook, never the furnace's 200 - the beef was consumed and exactly one cooked beef reached the chest (phase O2 expected the smoker's own recipe); a honey-block job whose one honey-bottle stack paid four cells without leaving its own cell was refused whole with ingredient slots full - the slots kept the honey bottles - and draining one slot finished it with one honey block, four glass bottles and twelve honey bottles left (phase Z2 expected the refusal); eight 64-plank jobs filled the queue and the comparator beside the interface read the ceiling 15, dropping to 14 when one job was cancelled; the freed slot let the same request in, the next request was refused by name as the queue is full, and the readout named eight jobs (phase Q2 expected the cap); two accepted jobs kept their ids and progress through a chunk unload and reload - the readout named both afterwards and the block state read running - and both products reached the chest (phase AA expected the running queue); the same two jobs also kept their ids and progress through a world save and relaunch - after quitting and launching the same world again the readout named both, the block state read running and both products reached the chest (phase AB expected the running queue after the relaunch); a furnace job saved mid-cook resumed at its saved cook count after a world save and relaunch - the readout named the same job and the cook count never dropped to a restart, the block state read running and the ingot reached the chest (phase AC expected the resumed cook); a furnace job held in its Feed phase (the furnace's input full of another item) and one held in its Take phase (the result row full) were saved and relaunched, the readout named the same phase afterwards and each leg's ingot then reached the chest - the Take leg's inversion expects a restart at feed and fails naming the phase it read (phase AD expected the saved phases); a furnace job whose held raw iron was taken out of the interface blocked and named the missing raw iron, and one raw iron fed back after the furnace input was cleared resumed it - the readout went idle and exactly one ingot reached the chest (phase AE expected the blocked shape); the blocked machine step was refilled from the chest west of the interface - its raw iron was pulled in by the bridge with no feed - and the job finished with exactly one ingot in the chest below (phase AF expected the pull); the blocked machine step's pull was refused while every ingredient slot was full - the chest west kept its raw iron and the job stayed blocked - and draining one slot let the bridge pull it in and the job finish with exactly one ingot in the chest below (phase AG expected the refusal); the blocked job's pull was capped by what the chest held - two of its nine missing ingots were pulled in and the job stayed blocked - and seven more completed it, the crafted block reaching the bound chest (phase AH expected the partial pull); a finished job's sixteen planks stayed in the interface's result slot while the bound chest was full of another item, and moved into the chest when one chest slot was drained (phase AI expected the capped push); a finished eight-plank job moved exactly four planks into a nearly full chest slot and kept four in the interface, which moved in when that slot was drained (phase AJ expected the partial push); the priority command set the next request's priority to 4 - its job line named it - and the request after it carried none (phase AK expected the command's pending priority); an interface facing west used the chest on its faced side - the west chest supplied the logs and took the eight planks while the east chest stayed empty - and an east-facing interface used its east chest instead of the west one, a saved target still outranking the facing (phase AL expected the faced side); an interface placed by the player looking east read facing=east and used the east chest for its job while the west chest stayed empty (phase AM expected the placed facing); the interface's screen panel was drawn from its carried GUI texture - the panel-border pixel at (2,2) read the carried texture's white bevel, not the vanilla panel's body grey (phase AN expected the carried texture's border colour); the interface's own title and Inventory label were drawn by screen_draw in the panel's dark inlay 85,85,85, with no Horizon label grey 64,64,64 in either row (phase AO expected the own-label colour)"

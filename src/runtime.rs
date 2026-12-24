@@ -235,6 +235,40 @@ pub const PANEL_BORDER_COLOUR: u32 = PANEL_BEVEL;
 /// The colour at the same pixel on Horizon's plain panel (`draw_native_screen`).
 pub const VANILLA_PANEL_COLOUR: u32 = PANEL_BODY;
 
+/// The colour the interface draws its own title and "Inventory" label in: the carried
+/// jar panel's dark right inlay ([`PANEL_INLAY`]), distinct from Horizon's plain label grey.
+pub const LABEL_COLOUR: u32 = PANEL_INLAY;
+/// The colour `draw_native_screen` uses when `Screen.own_labels` is false (`0x404040`).
+pub const HORIZON_LABEL_COLOUR: u32 = 0xFF40_4040;
+/// The title's top-left in GUI pixels from the panel's corner, as upstream's screen.
+pub const TITLE_POSITION: [f32; 2] = [8.0, 6.0];
+
+/// One label the interface's screen draws itself (`Screen.own_labels` true).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Label {
+    pub text: &'static str,
+    pub at: [f32; 2],
+    pub argb: u32,
+}
+
+/// The title and the player-inventory label, at the positions Horizon's plain screen
+/// would draw them, in the carried panel's own colour.
+pub fn screen_labels() -> [Label; 2] {
+    let layout = interface_screen();
+    [
+        Label {
+            text: "Crafting Interface",
+            at: TITLE_POSITION,
+            argb: LABEL_COLOUR,
+        },
+        Label {
+            text: "Inventory",
+            at: [layout.inventory_x, layout.inventory_y - 11.0],
+            argb: LABEL_COLOUR,
+        },
+    ]
+}
+
 /// One solid rectangle drawn in GUI pixels: `rect` is `[x, y, w, h]` and `argb` is
 /// `0xAARRGGBB`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -4334,6 +4368,44 @@ mod tests {
         assert_eq!(PANEL_BORDER_COLOUR, PANEL_BEVEL);
         assert_eq!(VANILLA_PANEL_COLOUR, PANEL_BODY);
         assert_ne!(PANEL_BORDER_COLOUR, VANILLA_PANEL_COLOUR);
+    }
+    #[test]
+    fn the_own_labels_are_drawn_in_the_carried_panels_own_colour() {
+        // The carried panel's dark inlay, not Horizon's plain-panel label grey.
+        assert_eq!(LABEL_COLOUR, PANEL_INLAY);
+        assert_eq!(HORIZON_LABEL_COLOUR, 0xFF40_4040);
+        assert_ne!(LABEL_COLOUR, HORIZON_LABEL_COLOUR);
+        let labels = screen_labels();
+        assert_eq!(labels.len(), 2);
+        for label in labels {
+            assert_eq!(label.argb, LABEL_COLOUR);
+            assert_ne!(label.argb, HORIZON_LABEL_COLOUR);
+        }
+    }
+
+    #[test]
+    fn the_own_labels_name_the_title_and_the_inventory_at_the_panels_positions() {
+        let labels = screen_labels();
+        let layout = interface_screen();
+        assert_eq!(labels[0].text, "Crafting Interface");
+        assert_eq!(labels[0].at, TITLE_POSITION);
+        assert_eq!(TITLE_POSITION, [8.0, 6.0]);
+        assert_eq!(labels[1].text, "Inventory");
+        assert_eq!(
+            labels[1].at,
+            [layout.inventory_x, layout.inventory_y - 11.0]
+        );
+        assert_eq!(labels[1].at, [8.0, 73.0]);
+        for label in labels {
+            assert!(
+                label.at[0] > 2.0
+                    && label.at[1] > 2.0
+                    && label.at[0] + 10.0 < layout.width
+                    && label.at[1] + 9.0 < layout.height,
+                "the label {:?} is inside the panel's frame",
+                label.text
+            );
+        }
     }
 
     /// A furnace recipe: one raw iron becomes one iron ingot after ten ticks (the pin's

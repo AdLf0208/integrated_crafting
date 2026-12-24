@@ -33,8 +33,9 @@ use crate::runtime::{
     SETTINGS_BUTTON, SETTINGS_PRIORITY, SETTINGS_PRIORITY_BUTTON, SETTINGS_TARGET,
     SETTINGS_TARGET_BUTTON, SLOT_FRAME, Side, Sink, Stack, Step, Storage, blocking_label,
     carried_key, facing_from_look, facing_side, ingredients_held, machine_feed, merge_container,
-    panel_fills, priority_label, pull_plan, scan_order, settings_button, slot_frames,
-    smithing_output, target_code, target_cycle, target_from_code, target_label, within_reach,
+    panel_fills, priority_label, pull_plan, scan_order, screen_labels, settings_button,
+    slot_frames, smithing_output, target_code, target_cycle, target_from_code, target_label,
+    within_reach,
 };
 
 /// Every slot of the interface's container.
@@ -358,16 +359,18 @@ pub(crate) fn on_screen(event: &mut ScreenEvent<'_>) -> Option<Screen> {
         slots: layout.slots,
         inventory_x: layout.inventory_x,
         inventory_y: layout.inventory_y,
-        // The carried jar texture is the background; `on_screen_draw` draws it and the
-        // slot frames.
+        // The carried jar texture is the background and the port draws its own title
+        // and "Inventory" label; `on_screen_draw` draws them all.
         own_background: true,
+        own_labels: true,
         ..Screen::default()
     })
 }
 
 /// The interface's screen: the carried GUI texture as its panel, its thirteen slots'
-/// frames and the three settings buttons over it, from the blocking mode at the menu's
-/// data slot 0, the target side at slot 1 and the pending priority at slot 2.
+/// frames, the title and "Inventory" label in the panel's own colour, and the three
+/// settings buttons over it, from the blocking mode at the menu's data slot 0, the
+/// target side at slot 1 and the pending priority at slot 2.
 pub(crate) fn on_screen_draw(event: &mut ScreenDrawEvent<'_>) {
     if event.block != INTERFACE {
         return;
@@ -406,6 +409,16 @@ pub(crate) fn on_screen_draw(event: &mut ScreenDrawEvent<'_>) {
         draw.fill([ox + x + 1.0, oy + y + 1.0, w - 2.0, h - 2.0], 0xFF8B_8B8B);
         draw.fill([ox + x + 2.0, oy + y + 2.0, w - 4.0, h - 4.0], 0xFFC6_C6C6);
         draw.text(&label, [ox + x + 4.0, oy + y + 4.0], 0xFF40_4040, false);
+    }
+    // With `own_labels` true Horizon leaves out the title and the "Inventory" label;
+    // draw them in the carried panel's own colour where its plain body expects them.
+    for label in screen_labels() {
+        event.draw.text(
+            label.text,
+            [ox + label.at[0], oy + label.at[1]],
+            label.argb,
+            false,
+        );
     }
 }
 

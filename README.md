@@ -136,9 +136,10 @@ Hoppers are the ordinary route: a hopper above fills the nine ingredient slots,
 hoppers below and beside take the four result slots. Right-clicking the
 interface opens its menu, the screen's `Blocking: ON/OFF` button toggles the
 blocking mode, its `Target: …` button advances the saved side, its
-`Next priority: …` button sets the priority the next request carries, and the
-neighbour on the saved target side (or, with nothing saved, the first horizontal
-one) is the bound container or machine.
+`Next priority: …` button sets the priority the next request carries, the panel
+is drawn from the carried jar GUI texture with its own title and "Inventory"
+label, and the neighbour on the saved target side (or, with nothing saved, the
+first horizontal one) is the bound container or machine.
 
 ## Building, checking and running
 
@@ -151,11 +152,11 @@ package itself is built with the launcher's `cargo horizon-mod`:
 rm -f Cargo.lock
 cargo horizon-mod build
 cargo horizon-mod check integratedcrafting.hmod
-cargo horizon-mod fits integratedcrafting.hmod --build c666da0
+cargo horizon-mod fits integratedcrafting.hmod --build ee172b7
 ```
 
-The in-game scenario is `tools/e2e.sh` (phases A–X; `SELFTEST=1` inverts this
-slice's priority-button assertion, `SELFTEST=drop` the interface drop's,
+The in-game scenario is `tools/e2e.sh` (phases A–AO; `SELFTEST=1` inverts this
+slice's own-title/label assertion, `SELFTEST=guitexture` the carried panel's, `SELFTEST=drop` the interface drop's,
 `SELFTEST=status` the block state's,
 `SELFTEST=comparator` the comparator's,
 `SELFTEST=targetbutton` the settings screen's target
